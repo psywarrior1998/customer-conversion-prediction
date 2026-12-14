@@ -48,16 +48,13 @@ def load_model():
         st.error(f"⚠️ AI Engine Failure: {e}")
         return None
 
-def run_inference(model, input_df):
-    """
-    Centralized inference function.
-    Takes a raw dataframe, applies feature engineering, and returns prediction.
-    """
+def build_features(input_df):
+    """Applies feature engineering and safe binning to an input dataframe."""
     df = input_df.copy()
-    
+
     # 1. Feature Engineering
     df['EngagementScore'] = df['TimeOnSite'] * df['PagesPerVisit']
-    
+
     # Safety check for division
     if 'WebsiteVisits' in df.columns:
         df['WebsiteVisits_safe'] = df['WebsiteVisits'].replace(0, 1)
@@ -65,10 +62,19 @@ def run_inference(model, input_df):
         df.drop('WebsiteVisits_safe', axis=1, inplace=True)
     else:
         df['CostPerVisit'] = 0
-    
-    # Binning (Strictly matching training buckets)
-    df['AgeGroup'] = pd.cut(df['Age'], bins=[17, 30, 50, 70], labels=['Young', 'Adult', 'Senior'], right=True, include_lowest=True)
-    df['IncomeTier'] = pd.cut(df['Income'], bins=[19999, 50000, 90000, 150000], labels=['Low', 'Medium', 'High'], right=True, include_lowest=True)
+
+    # Binning (Clamped outer bounds so extreme Simulator/Manual values never produce NaN)
+    df['AgeGroup'] = pd.cut(df['Age'], bins=[0, 30, 50, np.inf], labels=['Young', 'Adult', 'Senior'], right=True, include_lowest=True)
+    df['IncomeTier'] = pd.cut(df['Income'], bins=[-np.inf, 50000, 90000, np.inf], labels=['Low', 'Medium', 'High'], right=True, include_lowest=True)
+    return df
+
+
+def run_inference(model, input_df):
+    """
+    Centralized inference function.
+    Takes a raw dataframe, applies feature engineering, and returns prediction.
+    """
+    df = build_features(input_df)
     
     # 2. Select & Order Features
     feature_order = ['Age', 'Gender', 'Income', 'CampaignChannel', 'CampaignType', 'AdSpend',
@@ -330,7 +336,7 @@ if mode == "🛒 Live Store Simulator":
                             st.warning("**Action:** Trigger 10% Discount Popup.")
                     with fc2:
                         st.metric("Probability", f"{prob:.1%}")
-                        st.progress(prob)
+                        st.progress(float(np.clip(prob, 0.0, 1.0)))
 
 # =========================================================
 # MODE 2: MANUAL PREDICTOR

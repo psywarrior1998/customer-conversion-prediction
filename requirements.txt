@@ -18,7 +18,6 @@ mlxtend
 plotly
 torch
 tqdm
-shap
 scikeras
 streamlit
 huggingface-hub
